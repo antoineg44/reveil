@@ -78,7 +78,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Actualisation
     if ($action === 'refresh') {
 
-        $url = 'https://' .
+        $scheme = (
+            !empty($_SERVER['HTTPS']) &&
+            $_SERVER['HTTPS'] !== 'off'
+        ) ? 'https' : 'http';
+
+        $url = $scheme . '://' .
             $_SERVER['HTTP_HOST'] .
             '/infos/api.php?route=refresh';
 
@@ -87,18 +92,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_POST => true,
-            CURLOPT_TIMEOUT => 180
+            CURLOPT_CONNECTTIMEOUT => 15,
+            CURLOPT_TIMEOUT => 240,
+            CURLOPT_USERAGENT => 'ActualitesAdmin/1.0'
         ]);
 
         $result = curl_exec($ch);
-        $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+        $curlError = curl_error($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
         curl_close($ch);
 
-        if ($result && $status === 200) {
-            $message = 'Actualisation terminée.';
+        if ($result === false) {
+
+            $error = "Erreur de connexion : " . $curlError;
+
         } else {
-            $error = 'Aucun nouveau journal récupéré.';
+
+            $response = json_decode($result, true);
+
+            if ($httpCode === 200 && !empty($response['success'])) {
+
+                $message = "Journal téléchargé avec succès : " .
+                    ($response['episode']['title'] ?? '');
+
+            } else {
+
+                $error = "Erreur HTTP : " . $httpCode;
+
+                if (!empty($response['error'])) {
+                    $error .= " - " . $response['error'];
+                } else {
+                    $error .= " - Réponse serveur : " .
+                        substr($result, 0, 500);
+                }
+            }
         }
     }
 
@@ -111,10 +140,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (isset($news[$id])) {
 
-            $filename = basename(
-                $news[$id]['filename']
-            );
-
+            $filename = basename($news[$id]['filename']);
             $file = $newsDir . '/' . $filename;
 
             if (is_file($file)) {
@@ -126,9 +152,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             saveNews($news);
 
             $message = 'Journal supprimé.';
+
+        } else {
+            $error = 'Journal introuvable.';
         }
     }
 }
+
 
 /*
  * Chargement des données
@@ -191,16 +221,22 @@ content="width=device-width, initial-scale=1">
 <main>
 
 <?php if ($message): ?>
+
 <div class="alert success">
-    <?= escape($message) ?>
+    ✅ <?= escape($message) ?>
 </div>
+
 <?php endif; ?>
 
+
 <?php if ($error): ?>
+
 <div class="alert error">
-    <?= escape($error) ?>
+    ❌ <?= escape($error) ?>
 </div>
+
 <?php endif; ?>
+
 
 <!-- STATISTIQUES -->
 

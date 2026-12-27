@@ -34,11 +34,28 @@ function requestUrl($url) {
     ]);
 
     $result = curl_exec($ch);
-    $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
-    curl_close($ch);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+$error = curl_error($ch);
 
-    return ($status === 200) ? $result : false;
+curl_close($ch);
+
+if ($result === false) {
+
+    error_log("Erreur cURL : " . $error);
+
+    return false;
+}
+
+if ($status !== 200) {
+
+    error_log("Erreur HTTP $status sur : $url");
+
+    return false;
+}
+
+return $result;
+
 }
 
 // Lecture du catalogue
