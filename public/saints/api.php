@@ -391,7 +391,7 @@ $resume = trim(
 $dateFr = $dateObj->format('d/m/Y');
 
 $texteNarration =
-    "Bonjour et bienvenue dans votre rendez-vous quotidien. "
+    "Bonjour Marie. "
 
     . "Aujourd'hui, nous sommes le "
     . $dateObj->format('j')
@@ -413,15 +413,15 @@ $texteNarration =
     . ". "
 
     . "Aujourd'hui, nous célébrons "
-    . $nom
-    . ". "
+    . $nom;
+/*    . ". "
 
     . ($description ? $description . " " : "")
 
     . ($resume ? $resume . " " : "Sa biographie n'est pas disponible. ")
 
     . "Merci d'avoir partagé ce moment avec nous. "
-    . "À demain pour découvrir un nouveau saint du jour.";
+    . "À demain pour découvrir un nouveau saint du jour.";*/
 
 // ----------------------------------
 // GENERATION AUDIO
