@@ -12,7 +12,7 @@ set_time_limit(180);
 // ----------------------------------
 
 $cacheDir = __DIR__ . '/cache/';
-$audioDir = __DIR__ . '/audio/';
+$audioDir = __DIR__ . '/data/';
 
 $cacheDuration = 43200;
 
@@ -21,7 +21,7 @@ $piperPython = '/opt/voix-tts/venv/bin/python';
 $piperModel = '/opt/voix-tts/voices/fr_FR-siwis-medium.onnx';
 $ffmpeg = '/usr/bin/ffmpeg';
 
-$audioBaseUrl = 'https://reveil.partitions.ovh/saints/audio/';
+$audioBaseUrl = 'https://reveil.partitions.ovh/saints/data/';
 
 // ----------------------------------
 // DATE
