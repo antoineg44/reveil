@@ -80,7 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $url = 'https://' .
             $_SERVER['HTTP_HOST'] .
-            '/api.php?route=refresh';
+            '/infos/api.php?route=refresh';
 
         $ch = curl_init($url);
 
