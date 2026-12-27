@@ -1,6 +1,6 @@
 <?php
 
-require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/config.php';
 
 date_default_timezone_set('Europe/Paris');
 
@@ -80,7 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $url = 'https://' .
             $_SERVER['HTTP_HOST'] .
-            '/api/index.php?route=refresh';
+            '/api.php?route=refresh';
 
         $ch = curl_init($url);
 
@@ -262,7 +262,7 @@ content="width=device-width, initial-scale=1">
 
             <audio controls preload="none">
                 <source
-                    src="../api/index.php?route=audio&id=<?= urlencode($latest['id']) ?>"
+                    src="./api.php?route=audio&id=<?= urlencode($latest['id']) ?>"
                     type="audio/mpeg">
             </audio>
 
@@ -369,7 +369,7 @@ content="width=device-width, initial-scale=1">
                                 <audio controls preload="none">
 
                                     <source
-                                        src="../api/index.php?route=audio&id=<?= urlencode($item['id']) ?>"
+                                        src="./api.php?route=audio&id=<?= urlencode($item['id']) ?>"
                                         type="audio/mpeg">
 
                                 </audio>
@@ -387,7 +387,7 @@ content="width=device-width, initial-scale=1">
                             <?php if ($exists): ?>
 
                                 <a class="btn download"
-                                   href="../api/index.php?route=audio&id=<?= urlencode($item['id']) ?>"
+                                   href="./api.php?route=audio&id=<?= urlencode($item['id']) ?>"
                                    download="<?= escape($item['filename']) ?>">
                                     Télécharger
                                 </a>
