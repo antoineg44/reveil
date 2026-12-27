@@ -404,6 +404,63 @@ function e($value)
 
             </div>
 
+            <!-- LECTEUR AUDIO -->
+
+<div class="card">
+
+    <h2>🎧 Écouter le saint du jour</h2>
+
+    <?php if (!empty($data['audio']['disponible'])): ?>
+
+        <p class="description">
+            Découvrez la vie de <?= e($data['saint']['nom']) ?>
+            racontée par notre voix française.
+        </p>
+
+        <audio controls preload="metadata" style="width:100%;">
+
+            <source
+                src="<?= e($data['audio']['url']) ?>?v=<?= time() ?>"
+                type="audio/mpeg"
+            >
+
+            Votre navigateur ne supporte pas la lecture audio.
+
+        </audio>
+
+        <br><br>
+
+        <a
+            href="<?= e($data['audio']['url']) ?>"
+            class="button"
+            download
+        >
+            ⬇ Télécharger le MP3
+        </a>
+
+        <p class="source">
+            Format MP3 ·
+            <?= round(($data['audio']['taille'] ?? 0) / 1024) ?> Ko
+        </p>
+
+    <?php else: ?>
+
+        <div class="error-box">
+
+            L'enregistrement audio n'est pas disponible.
+
+            <?php if (!empty($data['audio']['erreur'])): ?>
+                <br>
+                <?= e($data['audio']['erreur']) ?>
+            <?php endif; ?>
+
+        </div>
+
+    <?php endif; ?>
+
+</div>
+
+
 
             <!-- BIOGRAPHIE -->
 
