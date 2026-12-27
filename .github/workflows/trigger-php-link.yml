@@ -1,0 +1,17 @@
+name: Exécuter une action après un commit et appeler un lien PHP
+
+on:
+  push:
+    paths:
+      - '**/*'  # Cela déclenche l'action pour tous les fichiers modifiés
+
+jobs:
+  post_commit_action:
+    runs-on: ubuntu-latest  # Spécifie l'environnement d'exécution (ici, Ubuntu)
+
+    steps:
+      - name: Effectuer l'action après le commit
+        run: |
+          echo "Action effectuée après commit"
+          # Appel à un script PHP via curl
+          curl -X GET -k "https://reveil.partitions.ovh/php/deploy.php"

@@ -1,0 +1,17 @@
+CREATE DATABASE meteo;
+
+Use meteo;
+
+CREATE TABLE preferences (
+    utilisateur_id INT NOT NULL PRIMARY KEY,
+    ville VARCHAR(150) NOT NULL,
+    pays VARCHAR(100) DEFAULT NULL,
+    latitude DECIMAL(10,7) NOT NULL,
+    longitude DECIMAL(10,7) NOT NULL,
+    date_modification TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON meteo.*
+TO 'meteo'@'localhost';
