@@ -1,39 +1,35 @@
-<?php date_default_timezone_set('Europe/Paris');
-$apiUrl = 'saints/api.php';
-$date = $_GET['date'] ?? date('Y-m-d');
-if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
-    $date = date('Y-m-d');
-}
+<?php date_default_timezone_set('Europe/Paris'); // URL absolue de l'API 
+$apiUrl = 'https://reveil.partitions.ovh/saints/api.php';
+$date = $_GET['date'] ?? date('Y-m-d'); // Validation de la date 
 $dateObj = DateTime::createFromFormat('!Y-m-d', $date);
 if (!$dateObj || $dateObj->format('Y-m-d') !== $date) {
     $date = date('Y-m-d');
-}
+} // Construction de l'URL 
+$url = $apiUrl . '?date=' . urlencode($date); // Appel HTTP avec CURL 
 $start = microtime(true);
-$url = $apiUrl . '?date=' . urlencode($date);
-$context = stream_context_create(['http' => ['timeout' => 20, 'ignore_errors' => true]]);
-$response = @file_get_contents($url, false, $context);
+$ch = curl_init();
+curl_setopt_array($ch, [CURLOPT_URL => $url, CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => 30, CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2, CURLOPT_USERAGENT => 'SaintDuJourDashboard/1.0']);
+$response = curl_exec($ch);
+$httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+$curlError = curl_error($ch);
+curl_close($ch);
 $duration = round((microtime(true) - $start) * 1000);
-$httpCode = 0;
-if (isset($http_response_header)) {
-    foreach ($http_response_header as $header) {
-        if (preg_match('/^HTTP\/\S+\s+(\d+)/', $header, $matches)) {
-            $httpCode = (int) $matches[1];
-        }
-    }
-}
 $data = null;
 $error = null;
 if ($response === false) {
-    $error = "Impossible de contacter l'API.";
+    $error = "Erreur CURL : " . $curlError;
 } else {
     $data = json_decode($response, true);
     if ($httpCode !== 200) {
-        $error = $data['error'] ?? 'Erreur API inconnue.';
-    } elseif (!$data || !isset($data['saint'])) {
-        $error = "La réponse JSON est invalide.";
+        $error = $data['error'] ?? 'Erreur HTTP : ' . $httpCode;
+        if (!empty($data['details'])) {
+            $error .= ' - ' . $data['details'];
+        }
+    } elseif (!isset($data['saint'])) {
+        $error = "La réponse JSON ne contient pas les données du saint.";
     }
 }
-$success = !$error && $httpCode === 200;
+$success = !$error && $httpCode === 200; // Protection HTML 
 function e($value)
 {
     return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
