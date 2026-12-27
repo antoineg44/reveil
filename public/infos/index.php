@@ -1,64 +1,34 @@
 <?php
 
-require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/../config.php';
 
-header('Access-Control-Allow-Origin: *');
-header('Content-Type: application/json; charset=utf-8');
+date_default_timezone_set('Europe/Paris');
 
-if (!is_dir(NEWS_DIR)) {
-    mkdir(NEWS_DIR, 0755, true);
+$newsFile = NEWS_JSON;
+$newsDir = NEWS_DIR;
+
+if (!is_dir($newsDir)) {
+    mkdir($newsDir, 0755, true);
 }
 
-function output($data, $status = 200) {
-    http_response_code($status);
-
-    echo json_encode(
-        $data,
-        JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE
-    );
-
-    exit;
-}
-
-// Récupération HTTP
-function requestUrl($url) {
-
-    $ch = curl_init($url);
-
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_FOLLOWLOCATION => true,
-        CURLOPT_CONNECTTIMEOUT => 10,
-        CURLOPT_TIMEOUT => 180,
-        CURLOPT_USERAGENT => 'ActualitesAPI/1.0'
-    ]);
-
-    $result = curl_exec($ch);
-    $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-
-    curl_close($ch);
-
-    return ($status === 200) ? $result : false;
-}
-
-// Lecture du catalogue
 function loadNews() {
+    global $newsFile;
 
-    if (!file_exists(NEWS_JSON)) {
+    if (!file_exists($newsFile)) {
         return [];
     }
 
     return json_decode(
-        file_get_contents(NEWS_JSON),
+        file_get_contents($newsFile),
         true
     ) ?: [];
 }
 
-// Sauvegarde du catalogue
 function saveNews($news) {
+    global $newsFile;
 
     file_put_contents(
-        NEWS_JSON,
+        $newsFile,
         json_encode(
             $news,
             JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE
@@ -67,256 +37,401 @@ function saveNews($news) {
     );
 }
 
-// Suppression des anciens fichiers
-function cleanOldNews() {
+function escape($value) {
+    return htmlspecialchars(
+        (string)$value,
+        ENT_QUOTES,
+        'UTF-8'
+    );
+}
 
-    $news = loadNews();
-    $limit = time() - RETENTION;
+function formatSize($bytes) {
 
-    foreach ($news as $id => $item) {
+    if ($bytes >= 1048576) {
+        return round($bytes / 1048576, 2) . ' Mo';
+    }
 
-        $date = strtotime($item['published_at']);
+    return round($bytes / 1024, 2) . ' Ko';
+}
 
-        if (!$date || $date < $limit) {
+function formatDuration($file) {
 
-            $file = NEWS_DIR . '/' . basename(
-                $item['filename']
+    if (!is_file($file)) {
+        return '--:--';
+    }
+
+    // Estimation impossible sans analyse du fichier.
+    return 'Audio';
+}
+
+$message = '';
+$error = '';
+
+/*
+ * Actions
+ */
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+
+    $action = $_POST['action'] ?? '';
+
+    // Actualisation
+    if ($action === 'refresh') {
+
+        $url = 'https://' .
+            $_SERVER['HTTP_HOST'] .
+            '/api/index.php?route=refresh';
+
+        $ch = curl_init($url);
+
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST => true,
+            CURLOPT_TIMEOUT => 180
+        ]);
+
+        $result = curl_exec($ch);
+        $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+        curl_close($ch);
+
+        if ($result && $status === 200) {
+            $message = 'Actualisation terminée.';
+        } else {
+            $error = 'Aucun nouveau journal récupéré.';
+        }
+    }
+
+    // Suppression
+    if ($action === 'delete') {
+
+        $id = $_POST['id'] ?? '';
+
+        $news = loadNews();
+
+        if (isset($news[$id])) {
+
+            $filename = basename(
+                $news[$id]['filename']
             );
+
+            $file = $newsDir . '/' . $filename;
 
             if (is_file($file)) {
                 unlink($file);
             }
 
             unset($news[$id]);
+
+            saveNews($news);
+
+            $message = 'Journal supprimé.';
         }
     }
-
-    // Nettoyage des éventuels fichiers orphelins
-    foreach (glob(NEWS_DIR . '/*') as $file) {
-
-        if (!is_file($file)) {
-            continue;
-        }
-
-        if (filemtime($file) < $limit) {
-            unlink($file);
-        }
-    }
-
-    saveNews($news);
-
-    return $news;
 }
 
-// URL publique du MP3
-function audioUrl($id) {
+/*
+ * Chargement des données
+ */
 
-    return '/api/index.php?route=audio&id='
-        . rawurlencode($id);
+$news = array_values(loadNews());
+
+usort($news, function($a, $b) {
+    return strtotime($b['published_at'])
+        <=> strtotime($a['published_at']);
+});
+
+$totalSize = 0;
+$totalFiles = 0;
+
+foreach ($news as $item) {
+
+    $file = $newsDir . '/' .
+        basename($item['filename']);
+
+    if (is_file($file)) {
+        $totalSize += filesize($file);
+        $totalFiles++;
+    }
 }
 
-// Recherche du dernier journal
-function refreshNews() {
+$latest = $news[0] ?? null;
 
-    global $feeds;
+?>
 
-    $now = time();
-    $candidates = [];
+<!DOCTYPE html>
+<html lang="fr">
 
-    foreach ($feeds as $name => $url) {
+<head>
 
-        $content = requestUrl($url);
+<meta charset="UTF-8">
 
-        if (!$content) {
-            continue;
-        }
+<meta name="viewport"
+content="width=device-width, initial-scale=1">
 
-        libxml_use_internal_errors(true);
+<title>Administration Actualités Audio</title>
 
-        $xml = simplexml_load_string($content);
+<link rel="stylesheet" href="style.css">
 
-        if (!$xml) {
-            continue;
-        }
+</head>
 
-        foreach ($xml->channel->item as $item) {
+<body>
 
-            $date = strtotime((string)$item->pubDate);
+<header>
 
-            if (!$date) {
-                continue;
-            }
+    <div>
+        <h1>🎧 Actualités Audio</h1>
+        <p>Administration des journaux franceinfo</p>
+    </div>
 
-            $age = $now - $date;
+    <span class="badge">Administration</span>
 
-            if ($age < 0 || $age > MAX_AGE) {
-                continue;
-            }
+</header>
 
-            $audio = (string)$item->enclosure['url'];
+<main>
 
-            if (!$audio) {
-                continue;
-            }
+<?php if ($message): ?>
+<div class="alert success">
+    <?= escape($message) ?>
+</div>
+<?php endif; ?>
 
-            $candidates[] = [
-                'title' => (string)$item->title,
-                'source' => $name,
-                'date' => $date,
-                'audio' => $audio
-            ];
-        }
-    }
+<?php if ($error): ?>
+<div class="alert error">
+    <?= escape($error) ?>
+</div>
+<?php endif; ?>
 
-    if (!$candidates) {
-        return false;
-    }
+<!-- STATISTIQUES -->
 
-    usort($candidates, fn($a, $b) =>
-        $b['date'] <=> $a['date']
-    );
+<section class="stats">
 
-    $episode = $candidates[0];
+    <div class="stat-card">
+        <span>Journaux disponibles</span>
+        <strong><?= $totalFiles ?></strong>
+    </div>
 
-    $id = 'journal_' . date(
-        'Y-m-d_H-i',
-        $episode['date']
-    );
+    <div class="stat-card">
+        <span>Stockage utilisé</span>
+        <strong><?= formatSize($totalSize) ?></strong>
+    </div>
 
-    $filename = $id . '.mp3';
-    $filepath = NEWS_DIR . '/' . $filename;
+    <div class="stat-card">
+        <span>Dernier journal</span>
+        <strong>
+            <?= $latest
+                ? date(
+                    'd/m H:i',
+                    strtotime($latest['published_at'])
+                )
+                : 'Aucun'
+            ?>
+        </strong>
+    </div>
 
-    if (!file_exists($filepath)) {
+</section>
 
-        $audio = requestUrl($episode['audio']);
+<!-- DERNIER JOURNAL -->
 
-        if (!$audio || strlen($audio) < 10000) {
-            return false;
-        }
+<section class="panel">
 
-        file_put_contents($filepath, $audio, LOCK_EX);
-    }
+    <h2>Dernier journal disponible</h2>
 
-    $news = loadNews();
+    <?php if ($latest): ?>
 
-    $news[$id] = [
-        'id' => $id,
-        'title' => $episode['title'],
-        'source' => $episode['source'],
-        'published_at' => date(
-            DATE_ATOM,
-            $episode['date']
-        ),
-        'filename' => $filename,
-        'size' => filesize($filepath)
-    ];
+        <h3><?= escape($latest['title']) ?></h3>
 
-    saveNews($news);
+        <p>
+            Source : <?= escape($latest['source']) ?>
+        </p>
 
-    return $news[$id];
-}
+        <p>
+            Publié le :
+            <?= date(
+                'd/m/Y à H:i',
+                strtotime($latest['published_at'])
+            ) ?>
+        </p>
 
-// Nettoyage automatique
-cleanOldNews();
+        <?php
+        $latestFile = $newsDir . '/' .
+            basename($latest['filename']);
+        ?>
 
-// Routage
-$route = $_GET['route'] ?? 'latest';
+        <?php if (is_file($latestFile)): ?>
 
-// Dernier journal
-if ($route === 'latest') {
+            <audio controls preload="none">
+                <source
+                    src="../api/index.php?route=audio&id=<?= urlencode($latest['id']) ?>"
+                    type="audio/mpeg">
+            </audio>
 
-    $news = array_values(loadNews());
+        <?php endif; ?>
 
-    if (!$news) {
-        output([
-            'error' => 'Aucun journal disponible'
-        ], 404);
-    }
+    <?php else: ?>
 
-    usort($news, fn($a, $b) =>
-        strtotime($b['published_at'])
-        <=> strtotime($a['published_at'])
-    );
+        <p>Aucun journal disponible.</p>
 
-    $latest = $news[0];
+    <?php endif; ?>
 
-    $latest['audio_url'] = audioUrl($latest['id']);
+</section>
 
-    output($latest);
-}
+<!-- ACTIONS -->
 
-// Liste des journaux
-if ($route === 'list') {
+<section class="panel">
 
-    $news = array_values(loadNews());
+    <h2>Actions</h2>
 
-    usort($news, fn($a, $b) =>
-        strtotime($b['published_at'])
-        <=> strtotime($a['published_at'])
-    );
+    <form method="POST">
 
-    foreach ($news as &$item) {
-        $item['audio_url'] = audioUrl($item['id']);
-    }
+        <input type="hidden"
+        name="action"
+        value="refresh">
 
-    output([
-        'count' => count($news),
-        'episodes' => $news
-    ]);
-}
+        <button class="btn primary">
+            ↻ Actualiser les journaux
+        </button>
 
-// Lecture audio
-if ($route === 'audio') {
+    </form>
 
-    $id = $_GET['id'] ?? '';
+</section>
 
-    if (!preg_match('/^journal_[0-9_-]+$/', $id)) {
-        output(['error' => 'Identifiant invalide'], 400);
-    }
+<!-- HISTORIQUE -->
 
-    $news = loadNews();
+<section class="panel">
 
-    if (!isset($news[$id])) {
-        output(['error' => 'Journal introuvable'], 404);
-    }
+    <h2>Historique des téléchargements</h2>
 
-    $file = NEWS_DIR . '/' .
-        basename($news[$id]['filename']);
+    <?php if (!$news): ?>
 
-    if (!is_file($file)) {
-        output(['error' => 'Fichier absent'], 404);
-    }
+        <p>Aucun fichier téléchargé.</p>
 
-    header_remove('Content-Type');
-    header('Content-Type: audio/mpeg');
-    header('Content-Length: ' . filesize($file));
-    header('Accept-Ranges: bytes');
+    <?php else: ?>
 
-    readfile($file);
-    exit;
-}
+        <div class="table-container">
 
-// Actualisation
-if ($route === 'refresh') {
+            <table>
 
-    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-        output(['error' => 'Méthode POST requise'], 405);
-    }
+                <thead>
 
-    $result = refreshNews();
+                    <tr>
+                        <th>Journal</th>
+                        <th>Date</th>
+                        <th>Taille</th>
+                        <th>Écouter</th>
+                        <th>Actions</th>
+                    </tr>
 
-    if (!$result) {
-        output([
-            'error' => 'Aucun nouveau journal trouvé'
-        ], 404);
-    }
+                </thead>
 
-    $result['audio_url'] = audioUrl($result['id']);
+                <tbody>
 
-    output([
-        'success' => true,
-        'episode' => $result
-    ]);
-}
+                <?php foreach ($news as $item): ?>
 
-output(['error' => 'Endpoint inconnu'], 404);
+                    <?php
+
+                    $file = $newsDir . '/' .
+                        basename($item['filename']);
+
+                    $exists = is_file($file);
+
+                    $size = $exists
+                        ? formatSize(filesize($file))
+                        : 'Absent';
+
+                    ?>
+
+                    <tr>
+
+                        <td>
+                            <strong>
+                                <?= escape($item['title']) ?>
+                            </strong>
+
+                            <small>
+                                <?= escape($item['source']) ?>
+                            </small>
+                        </td>
+
+                        <td>
+                            <?= date(
+                                'd/m/Y H:i',
+                                strtotime($item['published_at'])
+                            ) ?>
+                        </td>
+
+                        <td><?= $size ?></td>
+
+                        <td>
+
+                            <?php if ($exists): ?>
+
+                                <audio controls preload="none">
+
+                                    <source
+                                        src="../api/index.php?route=audio&id=<?= urlencode($item['id']) ?>"
+                                        type="audio/mpeg">
+
+                                </audio>
+
+                            <?php else: ?>
+
+                                Fichier absent
+
+                            <?php endif; ?>
+
+                        </td>
+
+                        <td>
+
+                            <?php if ($exists): ?>
+
+                                <a class="btn download"
+                                   href="../api/index.php?route=audio&id=<?= urlencode($item['id']) ?>"
+                                   download="<?= escape($item['filename']) ?>">
+                                    Télécharger
+                                </a>
+
+                            <?php endif; ?>
+
+                            <form method="POST"
+                                  onsubmit="return confirm('Supprimer ce journal ?')">
+
+                                <input type="hidden"
+                                       name="action"
+                                       value="delete">
+
+                                <input type="hidden"
+                                       name="id"
+                                       value="<?= escape($item['id']) ?>">
+
+                                <button class="btn danger">
+                                    Supprimer
+                                </button>
+
+                            </form>
+
+                        </td>
+
+                    </tr>
+
+                <?php endforeach; ?>
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    <?php endif; ?>
+
+</section>
+
+</main>
+
+<footer>
+    Actualités Audio – Administration
+</footer>
+
+</body>
+</html>
