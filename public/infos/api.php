@@ -74,7 +74,7 @@ function loadNews() {
 // Sauvegarde du catalogue
 function saveNews($news) {
 
-    file_put_contents(
+    $result = file_put_contents(
         NEWS_JSON,
         json_encode(
             $news,
@@ -82,7 +82,14 @@ function saveNews($news) {
         ),
         LOCK_EX
     );
+
+    if ($result === false) {
+        throw new RuntimeException(
+            "Impossible d'enregistrer le catalogue actualites.json."
+        );
+    }
 }
+
 
 // Suppression des anciens fichiers
 function cleanOldNews() {
@@ -205,14 +212,69 @@ function refreshNews() {
 
     if (!file_exists($filepath)) {
 
-        $audio = requestUrl($episode['audio']);
+    // Vérification des droits d'écriture
+    if (!is_writable(NEWS_DIR)) {
+        error_log("Dossier non accessible en écriture : " . NEWS_DIR);
 
-        if (!$audio || strlen($audio) < 10000) {
-            return false;
-        }
-
-        file_put_contents($filepath, $audio, LOCK_EX);
+        throw new RuntimeException(
+            "Le dossier de stockage n'est pas accessible en écriture."
+        );
     }
+
+    // Téléchargement
+    $audio = requestUrl($episode['audio']);
+
+    if ($audio === false) {
+        throw new RuntimeException(
+            "Impossible de récupérer le fichier audio distant."
+        );
+    }
+
+    if (strlen($audio) < 10000) {
+        throw new RuntimeException(
+            "Le fichier audio reçu est vide ou trop petit."
+        );
+    }
+
+    // Écriture temporaire
+    $tmpFile = $filepath . '.tmp';
+
+    $written = file_put_contents(
+        $tmpFile,
+        $audio,
+        LOCK_EX
+    );
+
+    if ($written === false || $written !== strlen($audio)) {
+
+        @unlink($tmpFile);
+
+        throw new RuntimeException(
+            "Impossible d'écrire le fichier MP3 sur le serveur. Vérifiez les permissions."
+        );
+    }
+
+    // Vérification du fichier
+    if (!is_file($tmpFile) || filesize($tmpFile) < 10000) {
+
+        @unlink($tmpFile);
+
+        throw new RuntimeException(
+            "Le fichier MP3 enregistré est invalide."
+        );
+    }
+
+    // Renommage final
+    if (!rename($tmpFile, $filepath)) {
+
+        @unlink($tmpFile);
+
+        throw new RuntimeException(
+            "Impossible de finaliser l'enregistrement du MP3."
+        );
+    }
+}
+
 
     $news = loadNews();
 
@@ -320,20 +382,34 @@ if ($route === 'refresh') {
         output(['error' => 'Méthode POST requise'], 405);
     }
 
-    $result = refreshNews();
+    try {
 
-    if (!$result) {
+        $result = refreshNews();
+
+        if (!$result) {
+            output([
+                'success' => false,
+                'error' => 'Aucun nouveau journal trouvé.'
+            ], 404);
+        }
+
+        $result['audio_url'] = audioUrl($result['id']);
+
         output([
-            'error' => 'Aucun nouveau journal trouvé'
-        ], 404);
+            'success' => true,
+            'episode' => $result
+        ]);
+
+    } catch (Throwable $e) {
+
+        error_log('Actualités API : ' . $e->getMessage());
+
+        output([
+            'success' => false,
+            'error' => $e->getMessage()
+        ], 500);
     }
-
-    $result['audio_url'] = audioUrl($result['id']);
-
-    output([
-        'success' => true,
-        'episode' => $result
-    ]);
 }
+
 
 output(['error' => 'Endpoint inconnu'], 404);
