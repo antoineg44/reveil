@@ -135,7 +135,7 @@ function cleanOldNews() {
 // URL publique du MP3
 function audioUrl($id) {
 
-    return '/api/index.php?route=audio&id='
+    return '/api.php?route=audio&id='
         . rawurlencode($id);
 }
 
